@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.cheesecosmetic.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "CapeLayerMixin",
+    "CustomHeadLayerMixin",
+    "ElytraLayerMixin",
+    "HumanoidArmorLayerMixin",
+    "PlayerModelMixin",
+    "PlayerRendererMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

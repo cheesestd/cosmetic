@@ -1,0 +1,31 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0-only"
+issueTrackerURL = "https://github.com/cheesestd/cosmetic/issues"
+
+[[mods]]
+modId = "${mod_id}"
+namespace = "${mod_id}"
+version = "${mod_version}"
+displayName = "${mod_name}"
+authors = "${mod_author}"
+displayURL = "${mod_website}"
+displayTest = "IGNORE_ALL_VERSION"
+description = '''Client-side cosmetics renderer for CheeseCosmetic. Pick your outfit in the Epoch launcher, see it in Minecraft 1.21.1 NeoForge.'''
+
+[[mixins]]
+config = "cheesecosmetic.mixins.json"
+
+[[dependencies.${mod_id}]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1,1.21.2)"
+ordering = "NONE"
+side = "CLIENT"
