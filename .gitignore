@@ -1,0 +1,16 @@
+﻿node_modules
+dist
+build/
+.gradle/
+run/
+.idea/
+.vscode/
+.cursor/
+.cursorrules
+.aider*
+CLAUDE.md
+AGENTS.md
+GEMINI.md
+*.log
+*.tmp
+*.iml

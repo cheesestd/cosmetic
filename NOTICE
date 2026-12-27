@@ -1,0 +1,19 @@
+CheeseCosmetic
+Copyright (C) 2026 Cheese Studio / siiam96
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3, as published by the
+Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full text is in LICENSE (SPDX: GPL-3.0-only).
+
+The rendering logic for cosmetic geometry, rigs, animations and skin masks is
+shared with the Epoch Launcher project, Copyright (C) 2026 Cheese Studio,
+licensed under GPL-3.0-only.
+
+Minecraft is a trademark of Mojang Synergies AB / Microsoft. This project is
+not affiliated with, endorsed by or sponsored by Mojang or Microsoft.
