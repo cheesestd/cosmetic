@@ -6,6 +6,7 @@ import dev.cheesecosmetic.Log;
 import dev.cheesecosmetic.data.CatalogParser;
 import dev.cheesecosmetic.data.CosmeticCatalog;
 import dev.cheesecosmetic.data.CosmeticSet;
+import dev.cheesecosmetic.data.EffectParser;
 import dev.cheesecosmetic.net.ApiClient;
 import dev.cheesecosmetic.net.ApiException;
 import dev.cheesecosmetic.net.HttpTransport;
@@ -15,10 +16,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -32,7 +35,7 @@ public final class CosmeticService {
     public enum State {DISABLED, ACTIVE, REJECTED}
 
     public static final long SELF_POLL_MS = 5_000;
-    public static final long OTHER_POLL_MS = 60_000;
+    public static final long OTHER_POLL_MS = 10_000;
     public static final int NEARBY_RADIUS = 64;
     private static final int MAX_BATCH = 100;
 
@@ -67,16 +70,22 @@ public final class CosmeticService {
     private volatile boolean catalogOfflineWarned;
 
     private final Map<UUID, CosmeticSet> sets = new ConcurrentHashMap<>();
+    private final Set<UUID> lastNearby = ConcurrentHashMap.newKeySet();
     private volatile ExecutorService worker;
     private final AtomicInteger threadSeq = new AtomicInteger();
     private final Runnable sessionStopHook;
 
     private final AtomicBoolean equippedInFlight = new AtomicBoolean();
     private final AtomicBoolean catalogInFlight = new AtomicBoolean();
+    private final AtomicBoolean effectsInFlight = new AtomicBoolean();
+    private volatile Map<String, String> effectStyles = Map.of();
     private long lastSelfRequest;
     private long lastOthersRequest;
+    private long lastEffectsRequest;
     private boolean forceSelf = true;
     private boolean forceOthers = true;
+    private boolean forceEffects = true;
+    private boolean effectsWarned;
     private double backoffUntil;
     private int errorStreak;
     private volatile boolean wasRejectedNotified;
@@ -178,11 +187,14 @@ public final class CosmeticService {
     }
 
     public void removePlayer(UUID uuid) {
-        if (uuid != null) sets.remove(uuid);
+        if (uuid == null) return;
+        sets.remove(uuid);
+        lastNearby.remove(uuid);
     }
 
     public void clearPlayersExcept(UUID keep) {
         sets.keySet().removeIf(uuid -> !uuid.equals(keep));
+        lastNearby.removeIf(uuid -> !uuid.equals(keep));
     }
 
     public int trackedPlayers() {
@@ -210,10 +222,14 @@ public final class CosmeticService {
         if (worker != null && !worker.isShutdown()) return;
         forceSelf = true;
         forceOthers = true;
+        forceEffects = true;
         backoffUntil = 0;
         errorStreak = 0;
         lastSelfRequest = 0;
         lastOthersRequest = 0;
+        lastEffectsRequest = 0;
+        effectsWarned = false;
+        lastNearby.clear();
         ThreadFactory factory = runnable -> {
             Thread thread = new Thread(runnable, "cheesecosmetic-worker-" + threadSeq.incrementAndGet());
             thread.setDaemon(true);
@@ -238,8 +254,14 @@ public final class CosmeticService {
             }
         }
         sets.clear();
+        lastNearby.clear();
         equippedInFlight.set(false);
         catalogInFlight.set(false);
+        effectsInFlight.set(false);
+        effectStyles = Map.of();
+        forceEffects = true;
+        lastEffectsRequest = 0;
+        effectsWarned = false;
         errorStreak = 0;
         backoffUntil = 0;
         assets.clearMemory();
@@ -249,6 +271,7 @@ public final class CosmeticService {
     public void triggerImmediate() {
         forceSelf = true;
         forceOthers = true;
+        forceEffects = true;
         backoffUntil = 0;
     }
 
@@ -266,9 +289,20 @@ public final class CosmeticService {
             worker = null;
             if (executor != null) executor.shutdownNow();
             sets.clear();
+            effectStyles = Map.of();
             equippedInFlight.set(false);
             catalogInFlight.set(false);
+            effectsInFlight.set(false);
         }
+    }
+
+    public String effectStyle(String kind) {
+        if (kind == null) return null;
+        return effectStyles.get(kind);
+    }
+
+    public Map<String, String> effectStyles() {
+        return effectStyles;
     }
 
     public void ensureCatalog() {
@@ -310,9 +344,8 @@ public final class CosmeticService {
     private void initialCatalogLoad() {
         if (api == null) return;
         if (!catalogLoaded) readCatalogDisk();
-        long ttl = Math.max(1, params.cacheMinutes) * 60_000L;
-        boolean fresh = catalogFetchedAt > 0 && System.currentTimeMillis() - catalogFetchedAt <= ttl;
-        if (fresh && !catalog.isEmpty()) return;
+        // Always revalidate on session start: server-side catalog renames must reach
+        // clients even when the local disk cache is still within its TTL.
         refreshCatalog();
     }
 
@@ -425,14 +458,23 @@ public final class CosmeticService {
     public void tick(UUID self, List<UUID> nearbyPlayers) {
         if (state != State.ACTIVE || self == null) return;
         ensureCatalog();
+        long now = System.currentTimeMillis();
+        ensureEffects(now);
         if (worker == null) return;
         double backoff = backoffUntil;
-        long now = System.currentTimeMillis();
         if (now < backoff) return;
         if (equippedInFlight.get()) return;
 
+        Set<UUID> nearbyNow = new HashSet<>();
+        boolean nearbyChanged = false;
+        if (nearbyPlayers != null) {
+            for (UUID uuid : nearbyPlayers) {
+                if (uuid == null || uuid.equals(self)) continue;
+                if (nearbyNow.add(uuid) && !lastNearby.contains(uuid)) nearbyChanged = true;
+            }
+        }
         boolean selfDue = forceSelf || now - lastSelfRequest >= SELF_POLL_MS;
-        boolean othersDue = forceOthers || now - lastOthersRequest >= OTHER_POLL_MS;
+        boolean othersDue = forceOthers || nearbyChanged || now - lastOthersRequest >= OTHER_POLL_MS;
         if (!selfDue && !othersDue) return;
 
         List<UUID> batch = new ArrayList<>();
@@ -455,6 +497,8 @@ public final class CosmeticService {
             if (!othersTruncated) {
                 lastOthersRequest = now;
                 forceOthers = false;
+                lastNearby.clear();
+                lastNearby.addAll(nearbyNow);
             }
         }
         if (batch.isEmpty()) return;
@@ -466,6 +510,45 @@ public final class CosmeticService {
                 equippedInFlight.set(false);
             }
         });
+    }
+
+    private void ensureEffects(long now) {
+        if (state != State.ACTIVE || api == null || params.localMode) return;
+        if (!(forceEffects || now - lastEffectsRequest >= SELF_POLL_MS)) return;
+        if (!effectsInFlight.compareAndSet(false, true)) return;
+        forceEffects = false;
+        lastEffectsRequest = now;
+        submit(() -> {
+            try {
+                pollEffects();
+            } finally {
+                effectsInFlight.set(false);
+            }
+        });
+    }
+
+    private void pollEffects() {
+        if (state != State.ACTIVE || api == null) return;
+        try {
+            byte[] body = api.getEffects(params.token);
+            Map<String, String> parsed = EffectParser.parseStyles(new String(body, StandardCharsets.UTF_8));
+            effectStyles = parsed;
+            effectsWarned = false;
+        } catch (ApiException e) {
+            if (e.isAuth()) {
+                reject();
+                return;
+            }
+            if (!effectsWarned) {
+                effectsWarned = true;
+                Log.warnOnce("effects-failed", "cheesecosmetic: equipped effects are unavailable ({})", e.kind);
+            }
+        } catch (RuntimeException e) {
+            if (!effectsWarned) {
+                effectsWarned = true;
+                Log.warnOnce("effects-parse", "cheesecosmetic: equipped effects response could not be parsed");
+            }
+        }
     }
 
     private void pollEquipped(List<UUID> batch) {

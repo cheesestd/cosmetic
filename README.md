@@ -29,7 +29,9 @@ Without a token the mod stays idle: no worker threads, no requests, one warning 
 ## What you get
 
 - Outfits from the API on your player and on other players within 64 blocks.
-- Bedrock geometry (`.json` models), PNG textures, emissive layers, atlas strips and keyframe or Molang animations.
+- Bedrock geometry (`.json` models), PNG textures, emissive layers, atlas strips, keyframe or Molang animations and cosmetic particles.
+- Capes without a ready texture: the mod builds a 64×32 texture from the preview.
+- Kill effects and auras from the launcher — all 25 kill styles and 11 auras.
 - Variants: the worn variant is used when it exists, otherwise the default one (`white` / `default` / `normal` / `classic` / `base` / `light`, or the first variant).
 - Skin masks: covered skin pixels are cut out of the skin texture, fully covered parts are hidden, and masks follow the wide or slim model and the item side.
 - `hides` rules between cosmetics, `hidesHelmet`, `hidesArmor` (`HEAD`, `CHEST`, `ARMS`, `LEGS`, `FEET` or `true`) and hiding the vanilla cape and elytra for cape-slot items.
@@ -38,7 +40,7 @@ Without a token the mod stays idle: no worker threads, no requests, one warning 
 
 ## What is not in the mod
 
-- Emotes, emoticons, duo animations and Bedrock particles (`cosmeticParticles.json` is not shipped and not rendered).
+- Emotes, emoticons and duo animations.
 - In-game wardrobe, purchases, currency, HUD.
 - First-person hand decorations: the layer is drawn only in the world player renderer, so your hand in first person stays vanilla.
 - Cosmetics on non-player entities and on players outside the tracking radius.

@@ -1,8 +1,11 @@
 package dev.cheesecosmetic.net;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
@@ -12,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
+import java.util.zip.GZIPInputStream;
 
 public final class HttpTransport {
     public static final int MAX_JSON = 4 * 1024 * 1024;
@@ -41,10 +45,42 @@ public final class HttpTransport {
         this.userAgent = userAgent;
         this.apiRoot = normalizeApiRoot(apiRoot, dev);
         this.apiHost = URI.create(this.apiRoot).getHost();
-        this.client = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
             .connectTimeout(CONNECT_TIMEOUT)
-            .followRedirects(HttpClient.Redirect.NEVER)
-            .build();
+            .followRedirects(HttpClient.Redirect.NEVER);
+        ProxySelector proxy = explicitProxy();
+        if (proxy != null) builder.proxy(proxy);
+        this.client = builder.build();
+    }
+
+    /**
+     * Optional proxy from environment, e.g. HTTPS_PROXY=http://127.0.0.1:10809.
+     * Without it HttpClient uses the JVM default selector (system proxy when
+     * -Djava.net.useSystemProxies=true is passed by the launcher).
+     */
+    public static ProxySelector explicitProxy() {
+        String raw = firstEnv("CHEESECOSMETIC_PROXY", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy");
+        if (raw == null) return null;
+        try {
+            String value = raw.trim();
+            if (!value.contains("://")) value = "http://" + value;
+            URI uri = URI.create(value);
+            String host = uri.getHost();
+            int port = uri.getPort();
+            if (host == null || host.isEmpty()) return null;
+            if (port <= 0) port = "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+            return ProxySelector.of(new InetSocketAddress(host, port));
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String firstEnv(String... names) {
+        for (String name : names) {
+            String value = System.getenv(name);
+            if (value != null && !value.isBlank()) return value;
+        }
+        return null;
     }
 
     public String apiRoot() {
@@ -148,7 +184,8 @@ public final class HttpTransport {
             .GET()
             .timeout(timeout == null ? REQUEST_TIMEOUT : timeout)
             .header("User-Agent", userAgent)
-            .header("Accept", "application/json");
+            .header("Accept", "application/json")
+            .header("Accept-Encoding", "gzip");
         if (bearer != null && !bearer.isEmpty()) builder.header("Authorization", "Bearer " + bearer);
         if (ifNoneMatch != null && !ifNoneMatch.isEmpty()) builder.header("If-None-Match", ifNoneMatch);
         return send(builder.build(), maxBytes);
@@ -160,6 +197,7 @@ public final class HttpTransport {
             .timeout(timeout == null ? REQUEST_TIMEOUT : timeout)
             .header("User-Agent", userAgent)
             .header("Accept", "application/json")
+            .header("Accept-Encoding", "gzip")
             .header("Content-Type", "application/json");
         if (bearer != null && !bearer.isEmpty()) builder.header("Authorization", "Bearer " + bearer);
         return send(builder.build(), maxBytes);
@@ -176,11 +214,21 @@ public final class HttpTransport {
             throw new ApiException(ApiException.Kind.NETWORK, "network error", e);
         }
         int status = response.statusCode();
-        try (InputStream in = response.body()) {
+        try (InputStream raw = response.body()) {
             if (status == 304) {
                 return new Response(304, new byte[0], response.headers().map());
             }
-            byte[] body = readLimited(in, maxBytes);
+            byte[] body;
+            String encoding = response.headers().firstValue("Content-Encoding").orElse("");
+            if (encoding.toLowerCase(Locale.ROOT).contains("gzip")) {
+                try (InputStream unzipped = new GZIPInputStream(raw)) {
+                    body = readLimited(unzipped, maxBytes);
+                } catch (IOException e) {
+                    throw new ApiException(ApiException.Kind.NETWORK, "response read failed", e);
+                }
+            } else {
+                body = readLimited(raw, maxBytes);
+            }
             if (status == 401) throw new ApiException(ApiException.Kind.AUTH, 401, "unauthorized");
             if (status == 403) throw new ApiException(ApiException.Kind.FORBIDDEN, 403, "forbidden");
             if (status < 200 || status >= 300) throw new ApiException(ApiException.Kind.HTTP, status, "http " + status);

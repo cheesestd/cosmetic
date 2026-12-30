@@ -1,7 +1,9 @@
 package dev.cheesecosmetic.client;
 
 import dev.cheesecosmetic.CheeseCosmetic;
+import dev.cheesecosmetic.effect.EffectClient;
 import dev.cheesecosmetic.render.RenderHides;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
 import net.neoforged.api.distmarker.Dist;
@@ -9,8 +11,10 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.client.event.RenderPlayerEvent;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 
 @EventBusSubscriber(modid = CheeseCosmetic.MOD_ID, value = Dist.CLIENT)
 public final class ClientEvents {
@@ -24,6 +28,10 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
+        try {
+            EffectClient.reset();
+        } catch (Throwable ignored) {
+        }
         CosmeticClient.onLogout();
     }
 
@@ -31,8 +39,30 @@ public final class ClientEvents {
     public static void onClientTick(ClientTickEvent.Post event) {
         try {
             CosmeticClient.onClientTick();
+            EffectClient.tick();
         } catch (Throwable ignored) {
 
+        }
+    }
+
+    @SubscribeEvent
+    public static void onAttack(AttackEntityEvent event) {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.player != null && event.getEntity() == mc.player && event.getEntity().level().isClientSide()) {
+                EffectClient.onAttack(event.getTarget());
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRenderLevel(RenderLevelStageEvent event) {
+        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+        try {
+            float partial = event.getPartialTick().getGameTimeDeltaPartialTick(false);
+            EffectClient.render(event.getPoseStack(), event.getCamera(), partial);
+        } catch (Throwable ignored) {
         }
     }
 

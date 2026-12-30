@@ -34,7 +34,7 @@ Result:
 | Sources jar | `build/libs/cheesecosmetic-neoforge-1.21.1-<version>-sources.jar` |
 | Test report | `build/reports/tests/test/index.html` |
 
-The version comes from `mod_version` in `gradle.properties`. At the moment of writing it is `1.0.0`.
+The version comes from `mod_version` in `gradle.properties`. At the moment of writing it is `1.0.5`.
 
 ## 3. Run the dev client
 

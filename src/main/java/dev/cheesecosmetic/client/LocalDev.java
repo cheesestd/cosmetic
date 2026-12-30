@@ -184,7 +184,8 @@ public final class LocalDev {
             CatalogParser.bool(raw, "hidesHelmet", false),
             hidesAllArmor,
             hidesArmor,
-            CatalogParser.bool(raw, "staffOnly", false)
+            CatalogParser.bool(raw, "staffOnly", false),
+            CatalogParser.str(raw, "preview")
         );
     }
 

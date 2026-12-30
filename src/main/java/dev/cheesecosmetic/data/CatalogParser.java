@@ -226,7 +226,8 @@ public final class CatalogParser {
             hidesHelmet,
             hidesAllArmor,
             hidesArmor,
-            bool(obj, "staffOnly", false)
+            bool(obj, "staffOnly", false),
+            str(obj, "preview")
         );
     }
 

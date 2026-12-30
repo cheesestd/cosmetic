@@ -12,6 +12,7 @@ import dev.cheesecosmetic.data.CatalogItem;
 import dev.cheesecosmetic.data.CosmeticCatalog;
 import dev.cheesecosmetic.model.Animation;
 import dev.cheesecosmetic.model.Atlas;
+import dev.cheesecosmetic.model.CapeTexture;
 import dev.cheesecosmetic.model.Cover;
 import dev.cheesecosmetic.model.Geometry;
 import dev.cheesecosmetic.model.Rig;
@@ -38,6 +39,25 @@ public final class CosmeticPainter {
 
     public static void reset() {
         failed.clear();
+        ParticlePainter.reset();
+    }
+
+    public static void removePlayer(java.util.UUID playerId) {
+        ParticlePainter.removePlayer(playerId);
+    }
+
+    public static boolean hasCapePreviewFallback(CatalogItem item) {
+        return item != null && "CAPE".equalsIgnoreCase(item.slot) && item.textureAsset == null
+            && CapeTexture.isMannequinPreview(item.preview);
+    }
+
+    public static boolean hasCapeTexture(CatalogItem item) {
+        if (item == null || !"CAPE".equalsIgnoreCase(item.slot)) return false;
+        if (item.textureAsset != null) return true;
+        for (CatalogItem.Variant variant : item.variants) {
+            if (variant.textureAsset != null) return true;
+        }
+        return hasCapePreviewFallback(item);
     }
 
     public static void render(PlayerModel<AbstractClientPlayer> model, PoseStack poseStack, MultiBufferSource buffer,
@@ -55,7 +75,7 @@ public final class CosmeticPainter {
             String id = entry.item().id;
             if (failed.getOrDefault(id, 0) >= MAX_FAILURES) continue;
             try {
-                drawItem(model, poseStack, buffer, packedLight, entry, coverItems, slim, seconds);
+                drawItem(model, player, poseStack, buffer, packedLight, entry, coverItems, slim, seconds);
             } catch (Throwable t) {
                 int count = failed.merge(id, 1, Integer::sum);
                 if (count == 1) Log.warn("cheesecosmetic: failed to draw {} ({})", id, t);
@@ -64,40 +84,50 @@ public final class CosmeticPainter {
         }
     }
 
-    private static void drawItem(PlayerModel<AbstractClientPlayer> model, PoseStack poseStack, MultiBufferSource buffer,
-                                 int packedLight, OutfitItem entry, List<CatalogItem> coverItems, boolean slim, float seconds) {
+    private static void drawItem(PlayerModel<AbstractClientPlayer> model, AbstractClientPlayer player, PoseStack poseStack,
+                                 MultiBufferSource buffer, int packedLight, OutfitItem entry, List<CatalogItem> coverItems,
+                                 boolean slim, float seconds) {
         CatalogItem item = entry.item();
         if (item.development || item.model == null || !ModelRepository.safeModelId(item.model)) return;
         CatalogItem.Variant variant = item.pickVariant(entry.worn().variant);
         String textureAsset = variant != null && variant.textureAsset != null ? variant.textureAsset : item.textureAsset;
-        if (textureAsset == null) return;
+        String previewKey = null;
+        if (textureAsset == null && hasCapePreviewFallback(item)) {
+            previewKey = "cape-preview:" + item.id + ":" + item.preview;
+        }
+        if (textureAsset == null && previewKey == null) return;
         String glowAsset = variant != null && variant.glowAsset != null ? variant.glowAsset : item.glowAsset;
 
         ModelRepository models = CosmeticClient.models();
         TextureRepository textures = CosmeticClient.textures();
         models.ensure(item, slim);
-        textures.ensure(textureAsset);
+        if (textureAsset != null) textures.ensure(textureAsset);
+        else textures.ensurePreview(previewKey, item.preview);
         if (glowAsset != null) textures.ensure(glowAsset);
 
         ModelRepository.ReadyModel ready = models.get(item, slim);
         if (ready == null) return;
-        TextureRepository.RenderTex tex = textures.get(textureAsset);
+        TextureRepository.RenderTex tex = textures.get(textureAsset != null ? textureAsset : previewKey);
         if (tex == null) return;
         TextureRepository.RenderTex glow = glowAsset != null ? textures.get(glowAsset) : null;
 
-        int frames = Atlas.atlasFrames(tex.width, tex.height, ready.textureWidth(), ready.textureHeight());
-        float share = (float) Atlas.atlasWidthShare(tex.width, ready.textureWidth());
-        int frame = frames > 1 ? (int) (seconds * Atlas.FPS) % frames : 0;
-
-        Rig rig = ready.rig();
-        boolean[] hidden = hiddenJoints(rig, item, coverItems);
         Animation.Clip clip = Animation.pickClip(ready.clips(), item.animation);
+        Rig rig = ready.rig();
+        if (!rig.bones.isEmpty()) {
+            int frames = Atlas.atlasFrames(tex.width, tex.height, ready.textureWidth(), ready.textureHeight());
+            float share = (float) Atlas.atlasWidthShare(tex.width, ready.textureWidth());
+            int frame = frames > 1 ? (int) (seconds * Atlas.FPS) % frames : 0;
+            boolean[] hidden = hiddenJoints(rig, item, coverItems);
 
-        VertexConsumer base = buffer.getBuffer(RenderType.entityTranslucent(tex.location));
-        drawPass(model, poseStack, base, packedLight, rig, hidden, clip, seconds, share, frame, frames);
-        if (glow != null) {
-            VertexConsumer glowBuffer = buffer.getBuffer(RenderType.entityTranslucent(glow.location));
-            drawPass(model, poseStack, glowBuffer, FULLBRIGHT, rig, hidden, clip, seconds, share, frame, frames);
+            VertexConsumer base = buffer.getBuffer(RenderType.entityTranslucent(tex.location));
+            drawPass(model, poseStack, base, packedLight, rig, hidden, clip, seconds, share, frame, frames);
+            if (glow != null) {
+                VertexConsumer glowBuffer = buffer.getBuffer(RenderType.entityTranslucent(glow.location));
+                drawPass(model, poseStack, glowBuffer, FULLBRIGHT, rig, hidden, clip, seconds, share, frame, frames);
+            }
+        }
+        if (clip != null && !clip.particles.isEmpty()) {
+            ParticlePainter.render(player, item, clip, tex, poseStack, buffer, packedLight, seconds);
         }
     }
 

@@ -3,7 +3,9 @@ package dev.cheesecosmetic.client;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import dev.cheesecosmetic.Log;
+import dev.cheesecosmetic.model.CapeTexture;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -18,6 +20,7 @@ import net.minecraft.resources.ResourceLocation;
 
 public final class TextureRepository {
     private static final int MAX_UPLOADED = 128;
+    private static final int MAX_PREVIEW_BYTES = 2 * 1024 * 1024;
 
     public static final class RenderTex {
         public final ResourceLocation location;
@@ -70,6 +73,37 @@ public final class TextureRepository {
                 }
             } finally {
                 pending.remove(assetId);
+            }
+        });
+    }
+
+    public void ensurePreview(String key, String previewUrl) {
+        if (key == null || key.isEmpty() || previewUrl == null || previewUrl.isEmpty()) return;
+        if (failed.contains(key) || prepared.containsKey(key) || uploaded.containsKey(key)) return;
+        if (service.api() == null || service.localMode()) return;
+        if (!pending.add(key)) return;
+        final int gen = generation.get();
+        service.submit(() -> {
+            try {
+                byte[] preview = service.api().fetchPreview(previewUrl);
+                byte[] derived = CapeTexture.deriveFromPreview(preview);
+                NativeImage image = NativeImage.read(derived);
+                if (image.getWidth() <= 0 || image.getHeight() <= 0 || image.getWidth() > 4096 || image.getHeight() > 4096) {
+                    image.close();
+                    throw new IllegalArgumentException("unsupported cape texture size");
+                }
+                if (gen != generation.get()) {
+                    image.close();
+                    return;
+                }
+                prepared.put(key, image);
+            } catch (Throwable t) {
+                if (gen == generation.get()) {
+                    failed.add(key);
+                    Log.warnOnce("cape-preview-" + key, "cheesecosmetic: cape preview texture could not be loaded ({})", t.getClass().getSimpleName());
+                }
+            } finally {
+                pending.remove(key);
             }
         });
     }

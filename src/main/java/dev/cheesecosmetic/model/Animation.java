@@ -62,19 +62,29 @@ public final class Animation {
         }
     }
 
+    public record ParticleRef(double time, String effect, String locator) {
+    }
+
     public static final class Clip {
         public final String name;
         public final double length;
         public final boolean loop;
         public final boolean endless;
         public final Map<String, BoneClip> bones;
+        public final List<ParticleRef> particles;
 
         public Clip(String name, double length, boolean loop, boolean endless, Map<String, BoneClip> bones) {
+            this(name, length, loop, endless, bones, List.of());
+        }
+
+        public Clip(String name, double length, boolean loop, boolean endless, Map<String, BoneClip> bones,
+                    List<ParticleRef> particles) {
             this.name = name;
             this.length = length;
             this.loop = loop;
             this.endless = endless;
             this.bones = bones;
+            this.particles = particles == null ? List.of() : List.copyOf(particles);
         }
     }
 
@@ -208,6 +218,7 @@ public final class Animation {
                     ));
                 }
             }
+            List<ParticleRef> particles = readParticleEffects(clip.get("particle_effects"));
             double length = numeric(clip.get("animation_length"));
             if (length <= 0) {
                 for (BoneClip bone : bones.values()) {
@@ -215,12 +226,14 @@ public final class Animation {
                     length = Math.max(length, lastTime(bone.position));
                     length = Math.max(length, lastTime(bone.scale));
                 }
+                for (ParticleRef particle : particles) length = Math.max(length, particle.time());
             }
-            if (bones.isEmpty()) continue;
+            if (bones.isEmpty() && particles.isEmpty()) continue;
+            if (length <= 0) length = 1;
             JsonElement loopEl = clip.get("loop");
             boolean loop = loopEl == null || loopEl.isJsonNull() || !isFalse(loopEl);
             boolean endless = loopEl != null && loopEl.isJsonPrimitive() && loopEl.getAsJsonPrimitive().isBoolean() && loopEl.getAsBoolean();
-            clips.put(entry.getKey(), new Clip(entry.getKey(), length, loop, endless, bones));
+            clips.put(entry.getKey(), new Clip(entry.getKey(), length, loop, endless, bones, particles));
         }
         return clips;
     }
@@ -241,6 +254,46 @@ public final class Animation {
         } catch (Exception ignored) {
             return 0;
         }
+    }
+
+    private static List<ParticleRef> readParticleEffects(JsonElement source) {
+        List<ParticleRef> out = new ArrayList<>();
+        if (source == null || !source.isJsonObject()) return out;
+        for (Map.Entry<String, JsonElement> entry : source.getAsJsonObject().entrySet()) {
+            double time;
+            try {
+                time = Double.parseDouble(entry.getKey());
+            } catch (NumberFormatException ignored) {
+                continue;
+            }
+            if (!Double.isFinite(time)) continue;
+            addParticleRefs(out, time, entry.getValue());
+        }
+        out.sort(Comparator.comparingDouble(ParticleRef::time));
+        return out;
+    }
+
+    private static void addParticleRefs(List<ParticleRef> out, double time, JsonElement value) {
+        if (value == null || value.isJsonNull()) return;
+        if (value.isJsonArray()) {
+            for (JsonElement item : value.getAsJsonArray()) addParticleRefs(out, time, item);
+            return;
+        }
+        if (!value.isJsonObject()) return;
+        JsonObject obj = value.getAsJsonObject();
+        String effect = null;
+        JsonElement effectEl = obj.get("effect");
+        if (effectEl != null && effectEl.isJsonPrimitive() && effectEl.getAsJsonPrimitive().isString()) {
+            effect = effectEl.getAsString().trim();
+        }
+        if (effect == null || effect.isEmpty()) return;
+        String locator = null;
+        JsonElement locatorEl = obj.get("locator");
+        if (locatorEl != null && locatorEl.isJsonPrimitive() && locatorEl.getAsJsonPrimitive().isString()) {
+            String raw = locatorEl.getAsString().trim();
+            if (!raw.isEmpty()) locator = raw;
+        }
+        out.add(new ParticleRef(time, effect, locator));
     }
 
     public static Clip pickClip(Map<String, Clip> clips, String name) {

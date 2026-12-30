@@ -209,7 +209,9 @@ public final class CosmeticClient {
     }
 
     public static void onPlayerLeaveLevel(net.minecraft.world.entity.Entity entity) {
-        if (service == null || !(entity instanceof Player player)) return;
+        if (!(entity instanceof Player player)) return;
+        CosmeticPainter.removePlayer(player.getUUID());
+        if (service == null) return;
         service.removePlayer(player.getUUID());
     }
 
@@ -266,7 +268,7 @@ public final class CosmeticClient {
             if (item.hidesArmorSlot("FEET")) hides.armorFeet = true;
             if (item.hidesHelmet) hides.headItem = true;
         }
-        hides.regularCape = Cover.hidesRegularCape(items);
+        hides.regularCape = items.stream().anyMatch(dev.cheesecosmetic.render.CosmeticPainter::hasCapeTexture);
 
         SkinMaskService.Look look = skins().resolve(player, items, slim, masks());
         hides.maskedTexture = look.maskedTexture();

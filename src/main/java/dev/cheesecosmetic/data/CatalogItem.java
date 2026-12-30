@@ -53,12 +53,23 @@ public final class CatalogItem {
     public final boolean hidesAllArmor;
     public final java.util.Set<String> hidesArmor;
     public final boolean staffOnly;
+    public final String preview;
 
     public CatalogItem(String id, String name, String slot, String rarity, String model, String animation,
                        String modelAsset, String textureAsset, String glowAsset, String side, String baseId,
                        String access, String channel, Map<String, String> maskAssets, Map<String, List<String>> hides,
                        List<String> tags, List<Variant> variants, boolean development, boolean hidesHelmet,
                        boolean hidesAllArmor, java.util.Set<String> hidesArmor, boolean staffOnly) {
+        this(id, name, slot, rarity, model, animation, modelAsset, textureAsset, glowAsset, side, baseId,
+            access, channel, maskAssets, hides, tags, variants, development, hidesHelmet, hidesAllArmor, hidesArmor,
+            staffOnly, null);
+    }
+
+    public CatalogItem(String id, String name, String slot, String rarity, String model, String animation,
+                       String modelAsset, String textureAsset, String glowAsset, String side, String baseId,
+                       String access, String channel, Map<String, String> maskAssets, Map<String, List<String>> hides,
+                       List<String> tags, List<Variant> variants, boolean development, boolean hidesHelmet,
+                       boolean hidesAllArmor, java.util.Set<String> hidesArmor, boolean staffOnly, String preview) {
         this.id = id;
         this.name = name;
         this.slot = slot;
@@ -81,10 +92,15 @@ public final class CatalogItem {
         this.hidesAllArmor = hidesAllArmor;
         this.hidesArmor = hidesArmor;
         this.staffOnly = staffOnly;
+        this.preview = preview;
     }
 
     public String coverId() {
         return baseId != null && !baseId.isEmpty() ? baseId : id;
+    }
+
+    public String preview() {
+        return preview;
     }
 
     public Variant variant(String wanted) {

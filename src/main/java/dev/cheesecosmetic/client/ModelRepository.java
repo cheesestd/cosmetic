@@ -107,12 +107,15 @@ public final class ModelRepository {
             JsonElement slimEl = obj.get("geometrySlim");
             JsonElement use = geom;
             if (slim && slimEl != null && !slimEl.isJsonNull() && (slimEl.isJsonObject() || slimEl.isJsonArray())) use = slimEl;
-            if (use == null || use.isJsonNull()) throw new ApiException(ApiException.Kind.FORMAT, "model has no geometry");
 
-            Geometry.Mesh mesh = Geometry.readMesh(use, cosmeticInflate(item.slot));
-            if (mesh == null || mesh.bones().isEmpty()) throw new ApiException(ApiException.Kind.FORMAT, "model geometry is empty");
-            Rig rig = Rig.build(mesh);
+            Geometry.Mesh mesh = null;
+            if (use != null && !use.isJsonNull()) mesh = Geometry.readMesh(use, cosmeticInflate(item.slot));
             Map<String, Animation.Clip> clips = Animation.readAnimations(obj.get("animations"));
+            boolean hasParticles = clips.values().stream().anyMatch(clip -> !clip.particles.isEmpty());
+            boolean hasGeometry = mesh != null && !mesh.bones().isEmpty();
+            if (!hasGeometry && !hasParticles) throw new ApiException(ApiException.Kind.FORMAT, "model has no geometry or particle effects");
+            if (mesh == null) mesh = new Geometry.Mesh(0, 0, java.util.List.of());
+            Rig rig = Rig.build(mesh);
 
             if (!model.fromDisk() && !service.localMode()) writeDisk(modelId, model.bytes());
             ReadyModel baked = new ReadyModel(rig, clips, mesh.textureWidth(), mesh.textureHeight());

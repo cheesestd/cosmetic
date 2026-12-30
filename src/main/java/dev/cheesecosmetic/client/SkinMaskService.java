@@ -5,11 +5,13 @@ import dev.cheesecosmetic.Log;
 import dev.cheesecosmetic.data.CatalogItem;
 import dev.cheesecosmetic.model.Cover;
 import dev.cheesecosmetic.model.Pixels;
+import dev.cheesecosmetic.net.HttpTransport;
 import dev.cheesecosmetic.net.SkinUrls;
 import dev.cheesecosmetic.net.UserAgent;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.ProxySelector;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -33,10 +35,16 @@ public final class SkinMaskService {
     private static final int CAPACITY = 64;
     private static final int LOOK_CAPACITY = 256;
     private static final int MAX_SKIN_BYTES = 1024 * 1024;
-    private static final HttpClient HTTP = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(5))
-        .followRedirects(HttpClient.Redirect.NEVER)
-        .build();
+    private static final HttpClient HTTP = createHttp();
+
+    private static HttpClient createHttp() {
+        HttpClient.Builder builder = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NEVER);
+        ProxySelector proxy = HttpTransport.explicitProxy();
+        if (proxy != null) builder.proxy(proxy);
+        return builder.build();
+    }
 
     public record Look(ResourceLocation maskedTexture, Set<String> coveredParts) {
         public static final Look NONE = new Look(null, Set.of());

@@ -34,7 +34,7 @@ cd D:\cosmetic-mod
 | Jar с исходниками | `build/libs/cheesecosmetic-neoforge-1.21.1-<версия>-sources.jar` |
 | Отчёт тестов | `build/reports/tests/test/index.html` |
 
-Версия берётся из `mod_version` в `gradle.properties`. Сейчас там `1.0.0`.
+Версия берётся из `mod_version` в `gradle.properties`. Сейчас там `1.0.5`.
 
 ## 3. Запуск dev-клиента
 

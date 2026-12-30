@@ -8,6 +8,7 @@
     "CustomHeadLayerMixin",
     "ElytraLayerMixin",
     "HumanoidArmorLayerMixin",
+    "HttpTextureMixin",
     "PlayerModelMixin",
     "PlayerRendererMixin"
   ],

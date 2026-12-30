@@ -22,6 +22,7 @@ class CatalogTest {
              {"name":"white","title":"White","color":"FFFFFF","textureAsset":"77777777777777777777777777777777"}
            ]},
           {"id":"DEV_ITEM","name":"Dev","slot":"HAT","model":"geometry.dev","textureAsset":"88888888888888888888888888888888","development":true,"access":"STAFF","staffOnly":true},
+          {"id":"EPOCH_LAVA_CAPE","name":"Lava","slot":"CAPE","model":"geometry.bundled_epoch_lava_cape","preview":"https://cdn.cheesestd.xyz/cosmetics/previews/EPOCH_LAVA_CAPE.png"},
           {"id":"ORPHAN","name":"No texture","slot":"BACK","model":"geometry.orphan"}
         ]}
         """;
@@ -29,7 +30,9 @@ class CatalogTest {
     @Test
     void parsesCatalogFields() {
         CosmeticCatalog catalog = CatalogParser.parseCatalog(CATALOG);
-        assertEquals(3, catalog.items().size());
+        assertEquals(4, catalog.items().size());
+        assertEquals("https://cdn.cheesestd.xyz/cosmetics/previews/EPOCH_LAVA_CAPE.png",
+            catalog.find("EPOCH_LAVA_CAPE").preview);
         CatalogItem item = catalog.find("DEMON_ONESIE");
         assertNotNull(item);
         assertEquals("FULL_BODY", item.slot);

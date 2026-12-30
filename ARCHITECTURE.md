@@ -62,7 +62,7 @@ Default root: `https://api.cheesestd.xyz/v2`.
 - Max response sizes: JSON 4 MiB, asset 8 MiB. Connect timeout 5 s, request timeout 15 s.
 - The bearer token is sent only to the API host. CDN requests never carry it.
 - CDN URLs must be HTTPS, public, on the API host, its parent domain or a subdomain of it. `cdn.cheesestd.xyz` passes for `api.cheesestd.xyz`.
-- User-Agent: `CheeseCosmetic/1.0.0 MC/1.21.1 NeoForge/21.1.268`.
+- User-Agent: `CheeseCosmetic/1.0.5 MC/1.21.1 NeoForge/21.1.268`.
 
 Why the catalog sends the token: staff accounts get staff-only items in the catalog, and the server returns the staff view only when a staff token is present. Regular accounts get the same public list as before.
 
@@ -149,7 +149,7 @@ HTTP status handling:
 
 ## Limits and known gaps
 
-- Emotes, particles, HUD, wardrobe UI and purchases are out of scope.
+- Emotes, HUD, wardrobe UI and purchases are out of scope.
 - First person hand is not decorated.
 - Only players are rendered.
 - The server enforces asset access: you cannot see a paid or staff-only cosmetic you have no grant for on another player, even if it is equipped.

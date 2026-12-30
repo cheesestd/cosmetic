@@ -29,7 +29,7 @@ public final class ApiClient {
 
     public CatalogResult getCatalog(String token, String lang, String etag) throws ApiException {
         HttpTransport.Response response = transport.get(transport.apiUrl(transport.catalogPath(lang)), token, etag,
-            HttpTransport.MAX_JSON, HttpTransport.REQUEST_TIMEOUT);
+            HttpTransport.MAX_JSON, java.time.Duration.ofSeconds(30));
         if (response.status() == 304) return new CatalogResult(true, response.body(), etag);
         return new CatalogResult(false, response.body(), response.header("ETag"));
     }
@@ -99,6 +99,17 @@ public final class ApiClient {
 
     public byte[] fetchContainer(String url) throws ApiException {
         HttpTransport.Response response = transport.getCdn(url, HttpTransport.MAX_ASSET, java.time.Duration.ofSeconds(15));
+        return response.body();
+    }
+
+    public byte[] fetchPreview(String url) throws ApiException {
+        HttpTransport.Response response = transport.getCdn(url, 2 * 1024 * 1024, java.time.Duration.ofSeconds(15));
+        return response.body();
+    }
+
+    public byte[] getEffects(String token) throws ApiException {
+        HttpTransport.Response response = transport.get(transport.apiUrl("/cosmetics/effects"), token, null,
+            HttpTransport.MAX_JSON, HttpTransport.REQUEST_TIMEOUT);
         return response.body();
     }
 
